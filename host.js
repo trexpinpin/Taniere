@@ -3,8 +3,7 @@
    Connexion (Google ou e-mail), foyer partagé avec code d'invitation,
    base de données Firestore (hors-ligne inclus), photos, notifications,
    téléchargements et lecture IA optionnelle.
-   L'application elle-même (index.html) ne change pas : elle parle à
-   cette couche via window.claude.use(...) comme dans la version Claude.
+   L'application (index.html) parle à cette couche via window.__taniere.use(...).
    ===================================================================== */
 (() => {
   'use strict';
@@ -139,7 +138,7 @@
     downloads: () => downloadsApi,
     sample: () => CFG.aiEndpoint ? sampleApi : null,
   };
-  window.claude = {use: name => ready.then(() => caps[name] ? caps[name]() : null)};
+  window.__taniere = {use: name => ready.then(() => caps[name] ? caps[name]() : null)};
   window.__taniereHost = {
     photo: {
       url: id => { const u = phCache.get(id); if (!u) phLoad(id); return u || ''; },
@@ -157,11 +156,11 @@
   const errFr = e => { const c = e && e.code || ''; return {
     'auth/invalid-credential': 'E-mail ou mot de passe incorrect.', 'auth/wrong-password': 'Mot de passe incorrect.', 'auth/user-not-found': 'Aucun compte avec cet e-mail.',
     'auth/email-already-in-use': 'Un compte existe déjà avec cet e-mail : connecte-toi.', 'auth/weak-password': 'Mot de passe trop court (6 caractères minimum).', 'auth/invalid-email': 'Adresse e-mail invalide.',
-    'auth/popup-closed-by-user': 'Connexion annulée.', 'auth/unauthorized-domain': "Ce site n'est pas autorisé dans Firebase (voir guide, étape 2.4).", 'auth/network-request-failed': 'Pas de connexion internet.',
+    'auth/popup-closed-by-user': 'Connexion annulée.', 'auth/unauthorized-domain': "Ce site n'est pas autorisé dans Firebase (ajoute ce domaine dans la console Firebase).", 'auth/network-request-failed': 'Pas de connexion internet.',
     'permission-denied': 'Accès refusé (vérifie les règles Firestore).'}[c] || (e && e.message) || 'Erreur'; };
 
   function showConfigMissing() {
-    show(`${logo}<div class="card" style="text-align:left"><b>Configuration à terminer</b><p class="small">Le fichier <b>config.js</b> contient encore les valeurs d'exemple. Suis l'étape 1 du guide <i>LISEZ-MOI-INSTALLATION.md</i>, puis remets config.js en ligne.</p></div>`);
+    show(`${logo}<div class="card" style="text-align:left"><b>Configuration à terminer</b><p class="small">Le fichier <b>config.js</b> contient encore les valeurs d'exemple. Remplis-le avec les clés de ton projet (voir <i>LISEZ-MOI-INSTALLATION.md</i>), puis remets-le en ligne.</p></div>`);
   }
   function showLogin(msg) {
     show(`${logo}
@@ -239,7 +238,7 @@
 
   /* ---------------- section Réglages de l'appli ---------------- */
   const NOTIF = [['factures', '📄 Factures à payer (3 jours avant l\'échéance)'], ['prelev', '💸 Part des prélèvements à verser'], ['garanties', '🛡️ Garanties qui expirent (30 et 7 jours avant)'],
-    ['budgets', '🎯 Budget dépassé'], ['banque', '🏦 Opérations bancaires à traiter (le lundi)'], ['resume', '📊 Résumé de la semaine (le dimanche)']];
+    ['budgets', '🎯 Budget dépassé'], ['banque', '🏦 Opérations bancaires à traiter (le lundi)'], ['resume', '📊 Résumé de la semaine (le dimanche)'], ['avances', '💶 Avances à rembourser (le lundi)']];
   let settingsCache = null;
   async function renderSettings(el) {
     if (!hid) return;
@@ -257,8 +256,8 @@
       <div class="card"><div class="small">${perm === 'granted' ? '✅ Activées sur cet appareil.' : perm === 'denied' ? '⛔ Bloquées : autorise-les dans les paramètres du navigateur / de l\'appli.' : perm === 'unsupported' ? 'Non prises en charge par ce navigateur (installe l\'appli depuis Chrome).' : 'Pas encore activées sur cet appareil.'}</div>
         <div class="row" style="margin-top:8px;gap:6px">${perm !== 'granted' && perm !== 'unsupported' ? '<button class="btn sm primary" id="hNotif">🔔 Activer sur cet appareil</button>' : ''}${perm === 'granted' ? '<button class="btn sm" id="hTest">Tester</button>' : ''}</div>
         <div style="margin-top:10px">${NOTIF.map(([k, l]) => `<label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" data-notif="${k}" ${notif[k] === false ? '' : 'checked'} style="width:auto"> <span class="small">${l}</span></label>`).join('')}</div>
-        <div class="small muted">Les rappels partent chaque matin vers 8 h (service de rappels, voir guide étape 2.6). Chacun reçoit ce qui le concerne.</div></div>
-      <div class="card small muted">✨ Lecture des tickets et factures par l'IA : ${CFG.aiEndpoint ? '<b style="color:var(--accent)">activée</b>' : 'non configurée (optionnel, guide étape 5)'}.</div>`;
+        <div class="small muted">Les rappels partent chaque matin vers 8 h . Chacun reçoit ce qui le concerne.</div></div>
+      <div class="card small muted">✨ Lecture des tickets et factures par l'IA : ${CFG.aiEndpoint ? '<b style="color:var(--accent)">activée</b>' : 'non configurée (optionnel)'}.</div>`;
     const on = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
     on('hInstall', async () => { if (!installEvt) return; installEvt.prompt(); installEvt = null; });
     on('hLogout', async () => { if (confirm('Se déconnecter de la Tanière sur cet appareil ?')) { await auth.signOut(); location.reload(); } });

@@ -1,5 +1,5 @@
 /* La Tanière PinpinRex : service worker (hors-ligne + notifications) */
-const VERSION = 'taniere-202611231206';
+const VERSION = 'taniere-v12-202612011';
 const SHELL = ['./', './index.html', './config.js', './host.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 
