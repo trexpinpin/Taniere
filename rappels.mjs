@@ -23,7 +23,7 @@ const bcatOf = r => {
   if (r.kind === 'facture') { const u = r.util; return ['elec', 'gaz', 'eau', 'mazout'].includes(u) ? 'energie' : ['internet', 'gsm', 'abonnement'].includes(u) ? 'telecom' : ['credit', 'assurance', 'taxes'].includes(u) ? 'logement' : 'autre'; }
   return r.cat || 'courses';
 };
-const BLAB = {courses: 'Courses', maison: 'Maison', energie: 'Énergie & eau', telecom: 'Internet & GSM', logement: 'Logement', sante: 'Santé', transport: 'Transport', loisirs: 'Loisirs', enfants: 'Enfants', vetements: 'Vêtements', cadeaux: 'Cadeaux', travaux: 'Travaux', autre: 'Autre'};
+const BLAB = {courses: 'Courses', maison: 'Maison', energie: 'Énergie & eau', telecom: 'Internet & GSM', logement: 'Logement', sante: 'Santé', transport: 'Transport', loisirs: 'Loisirs', enfants: 'Enfants', vetements: 'Vêtements', cadeaux: 'Cadeaux', travaux: 'Projets', autre: 'Autre'};
 
 let households = 0, sent = 0, failed = 0;
 for (const h of (await db.collection('households').get()).docs) {
@@ -32,9 +32,9 @@ for (const h of (await db.collection('households').get()).docs) {
   const col = async c => (await R.collection(c).get()).docs.map(d => ({id: d.id, ...d.data()}));
   const sRef = R.collection('settings').doc('main');
   const settings = (await sRef.get()).data() || {};
-  const notif = {factures: true, prelev: true, garanties: true, budgets: true, banque: true, resume: true, ...(settings.notif || {})};
+  const notif = {factures: true, prelev: true, garanties: true, budgets: true, banque: true, resume: true, avances: true, ...(settings.notif || {})};
   const names = {p1: settings.p1 || 'Pinpin', p2: settings.p2 || 'T-Rex'};
-  const [receipts, transfers, recurring, warranties, bankImports, tokens] = await Promise.all(['receipts', 'transfers', 'recurring', 'warranties', 'bankImports', 'tokens'].map(col));
+  const [receipts, transfers, recurring, warranties, bankImports, tokens, advances] = await Promise.all(['receipts', 'transfers', 'recurring', 'warranties', 'bankImports', 'tokens', 'advances'].map(col));
   const msgs = {p1: [], p2: []}; const both = m => { msgs.p1.push(m); msgs.p2.push(m); };
   const m = today.slice(0, 7); let state = settings.notifState || {}; let stateChanged = false;
 
@@ -60,6 +60,13 @@ for (const h of (await db.collection('households').get()).docs) {
       const deb = n1 > 0 ? 'p2' : 'p1', cred = other(deb), a = eur(Math.abs(n1));
       msgs[deb].push(`⚖️ Solde du commun : tu dois ${a} à ${names[cred]}`);
       msgs[cred].push(`⚖️ Solde du commun : ${names[deb]} te doit ${a}`);
+    }
+  }
+  // 2b. Avances d'argent à rembourser (le lundi) : seulement à celui qui doit rembourser
+  if (notif.avances && (dow === 1 || FORCE)) {
+    for (const a of advances) {
+      const owed = num(a.owed ?? a.total), paid = (a.payments || []).reduce((s, p) => s + num(p.amount), 0), rest = owed - paid;
+      if (rest >= 0.01 && (a.lender === 'p1' || a.lender === 'p2')) msgs[other(a.lender)].push(`💶 Avance « ${a.label || 'sans nom'} » : il te reste ${eur(rest)} à rembourser à ${names[a.lender]}`);
     }
   }
   // 3. Garanties
