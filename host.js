@@ -64,9 +64,11 @@
       add: async d => { const r = c.doc(); await settle(r.set(clean(d))); return wrapDoc(r, path + '/' + r.id); },
     });
   }
+  // Espace perso : data/users/<uid>/perso/... -> private/<uid>/... (hors du foyer, lisible seulement par son propriétaire)
+  const fsPath = p => { const m = /^data\/users\/([^\/]+)\/perso\/(.+)$/.exec(p); return m ? `private/${m[1]}/${m[2]}` : `${base()}/${p}`; };
   const dbApi = {
-    doc: p => wrapDoc(fs.doc(`${base()}/${p}`), p),
-    collection: p => wrapCol(fs.collection(`${base()}/${p}`), p),
+    doc: p => wrapDoc(fs.doc(fsPath(p)), p),
+    collection: p => wrapCol(fs.collection(fsPath(p)), p),
   };
 
   /* ---------------- photos (stockées compressées dans Firestore) ---------------- */
