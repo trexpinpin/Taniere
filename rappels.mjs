@@ -44,21 +44,23 @@ for (const h of (await db.collection('households').get()).docs) {
       both(`📄 ${r.store || 'Facture'} ${eur(num(r.total))} : ${r.due < today ? `en retard (échéance ${fr(r.due)})` : r.due === today ? 'à payer aujourd\'hui' : `à payer le ${fr(r.due)}`}`);
     }
   }
-  // 2. Part des prélèvements à verser
-  if (notif.prelev) {
-    const owe = {p1: {sum: 0, items: [], fresh: false}, p2: {sum: 0, items: [], fresh: false}};
+  // 2. Solde net entre vous (tout le commun compensé, reporté de mois en mois) : le 1er du mois et le lundi
+  if (notif.prelev && (today.slice(8) === '01' || dow === 1 || FORCE)) {
+    const all = [...receipts];
     const dim = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
     for (const rc of recurring.filter(x => (!x.type || x.type === 'facture') && x.active !== false && (x.start || '') <= m && (!x.end || x.end >= m) && !(x.skip || []).includes(m))) {
       const date = m + '-' + String(Math.min(Math.max(1, Math.round(num(rc.day) || 1)), dim)).padStart(2, '0');
-      if (date > today) continue;
-      const rid = `auto-${rc.id}-${m}`; const r = receipts.find(x => x.id === rid) || {id: rid, total: rc.amount, payer: rc.payer, split: rc.split, pctP1: rc.pctP1};
-      if (r.payer !== 'p1' && r.payer !== 'p2') continue;
-      const debtor = other(r.payer); const owed = shares(r)[debtor];
-      const repaid = transfers.filter(t => t.rid === rid && t.from === debtor).reduce((a, t) => a + num(t.amount), 0);
-      if (owed - repaid >= 0.01) { owe[debtor].sum += owed - repaid; owe[debtor].items.push(rc.store || 'prélèvement'); if (date === addDays(today, -1)) owe[debtor].fresh = true; }
+      const rid = `auto-${rc.id}-${m}`;
+      if (date <= today && !all.some(x => x.id === rid)) all.push({id: rid, total: rc.amount, payer: rc.payer, split: rc.split, pctP1: rc.pctP1, date});
     }
-    for (const p of ['p1', 'p2']) if (owe[p].sum >= 0.01 && (owe[p].fresh || dow === 1 || FORCE))
-      msgs[p].push(`💸 Ta part à verser à ${names[other(p)]} : ${eur(owe[p].sum)} (${owe[p].items.slice(0, 4).join(', ')})`);
+    let n1 = 0; // > 0 : p2 doit à p1
+    for (const r of all) { const sh = shares(r); if (r.payer === 'p1') n1 += sh.p2; else if (r.payer === 'p2') n1 -= sh.p1; }
+    for (const t of transfers) { if (t.from === 'p1') n1 += num(t.amount); else if (t.from === 'p2') n1 -= num(t.amount); }
+    if (Math.abs(n1) >= 1) {
+      const deb = n1 > 0 ? 'p2' : 'p1', cred = other(deb), a = eur(Math.abs(n1));
+      msgs[deb].push(`⚖️ Solde du commun : tu dois ${a} à ${names[cred]}`);
+      msgs[cred].push(`⚖️ Solde du commun : ${names[deb]} te doit ${a}`);
+    }
   }
   // 3. Garanties
   if (notif.garanties) {
@@ -74,10 +76,15 @@ for (const h of (await db.collection('households').get()).docs) {
     }
     state = {...state, budgets: {[m]: [...done]}}; stateChanged = true;
   }
-  // 5. Banque (le lundi)
+  // 5. Banque (le lundi) : relevés privés de chacun (private/<uid>/bankImports)
   if (notif.banque && (dow === 1 || FORCE)) {
-    const n = bankImports.reduce((a, b) => a + (b.txs || []).filter(t => t.status === 'new').length, 0);
-    if (n) both(`🏦 ${n} opération(s) bancaire(s) à traiter`);
+    for (const [uid, p] of Object.entries(settings.members || {})) {
+      if (p !== 'p1' && p !== 'p2') continue;
+      let n = 0;
+      try { n = (await db.collection('private').doc(uid).collection('bankImports').get()).docs.reduce((a, d) => a + ((d.data().txs || []).filter(t => t.status === 'new').length), 0); } catch {}
+      n += bankImports.filter(b => b.owner === p).reduce((a, b) => a + (b.txs || []).filter(t => t.status === 'new').length, 0);
+      if (n) msgs[p].push(`🏦 ${n} opération(s) bancaire(s) à traiter`);
+    }
   }
   // 6. Résumé du dimanche
   if (notif.resume && (dow === 0 || FORCE)) {
